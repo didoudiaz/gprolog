@@ -415,12 +415,14 @@ Lexer_Number(StmInf *pstm, Bool integer_only)
 	}
       else if (c < 0) 		/* \ newline   EOF   newline   tab    other error */
 	{
-	  Unget_Last_Char;
-
 	  pl_token.type = TOKEN_FULL_STOP; /* to stop immediately Pl_Recover_After_Error */
-	  pl_token.line = pstm->line_count + 1;
-	  pl_token.col = pstm->line_pos + 1;
-	  err_msg = "character expected here";
+	  if (err_msg == NULL)
+	    {
+	      Unget_Last_Char;
+	      pl_token.line = pstm->line_count + 1;
+	      pl_token.col = pstm->line_pos + 1;
+	      err_msg = "character expected here";
+	    }
 	  return;
 	}
 
@@ -613,7 +615,8 @@ Lexer_Quoted_Char(StmInf *pstm, Bool convert, int c0, Bool no_escape)
   int radix;
   char *p, *f;
   int x, i;
-
+  int pos_backslash;
+  
   Read_Next_Char(pstm, convert);
   if (c == c0)
     {
@@ -665,6 +668,8 @@ Lexer_Quoted_Char(StmInf *pstm, Bool convert, int c0, Bool no_escape)
 
   				/* \...  escape sequences */
 
+  pos_backslash = pstm->line_pos;
+
   Read_Next_Char(pstm, convert);
 
   if (c == '\n')		/* \ followed by newline */
@@ -715,7 +720,7 @@ Lexer_Quoted_Char(StmInf *pstm, Bool convert, int c0, Bool no_escape)
 	  if (err_msg == NULL)
 	    {
 	      pl_token.line = pstm->line_count + 1;
-	      pl_token.col = pstm->line_pos;
+	      pl_token.col = pos_backslash;
 	      err_msg = "invalid character code in \\constant\\ sequence";
 	    }
 	  goto pump;
