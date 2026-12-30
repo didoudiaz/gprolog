@@ -1,5 +1,13 @@
-Change in GNU Prolog version 1.6.0 (Oct 2026)
+Change in GNU Prolog version 1.6.0 (Dec 2026)
 
+* fix the output of unary minus in write_term/2 to ensure ISO compliance TC2
+  (Ulrich Neumerkel's conformity tests I 260 and 327)
+* fix issue #97: write_term([' '], [ignore_ops(true)]) no longer quotes the list dot.
+  Improve version identification by displaying the git describe identifier, which is available through
+  the new version_git Prolog flag and included in the value of the version_data flag.
+* add the max_procedure_arity Prolog flag
+* fix a bug in the unix Prolog flag
+* partially fix issue #98: consume the trailing \ in a \<code>\ sequence, even when <code> is invalid
 * fix issue #95: incorrect variable bindings after findall/3
 * relax portray_clause/1-2: no longer checks whether Clause is a variable or non-callable
   for compatibility with other Prolog systems.

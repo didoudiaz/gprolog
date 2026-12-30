@@ -1,6 +1,6 @@
 % compiler: GNU Prolog 1.6.0
 % file: top_level.pl
-% hash: 64ce34cba1e927297465d7479f4aa2e802557db5  top_level.pl
+% hash: e5bac65a1742b903d42ef0438f8a23d16880bb7d  top_level.pl
 
 
 file_name('/home/diaz/GP/src/BipsPl/top_level.pl').
@@ -40,7 +40,7 @@ predicate('$banner'/1,55,static,private,monofile,built_in,[
     put_atom(prolog_name,0),
     put_variable(y(1),1),
     call(current_prolog_flag/2),
-    put_atom(prolog_version,0),
+    put_atom(version_git,0),
     put_variable(y(2),1),
     call(current_prolog_flag/2),
     put_atom(prolog_copyright,0),

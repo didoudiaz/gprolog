@@ -1,7 +1,7 @@
 @echo off
-# GNU Prolog
-# Set PATH to ease local development (avoiding make install)
-# execute this file under cmd.exe:
+rem GNU Prolog
+rem Set PATH to ease local development (avoiding make install)
+rem execute this file under cmd.exe:
 
 set a=%cd%
 set PATH=%a%\TopComp;%a%\EnginePl;%a%\Pl2Wam;%a%\Wam2Ma;%a%\Ma2Asm;%a%\Fd2C;%a%\DevUtils;%a%\W32GUICons;%PATH%

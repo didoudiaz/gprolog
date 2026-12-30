@@ -54,7 +54,7 @@ top_level :-
 
 '$banner'(Stream) :-
 	current_prolog_flag(prolog_name, Name),
-	current_prolog_flag(prolog_version, Version),
+	current_prolog_flag(version_git, Version),
 	current_prolog_flag(prolog_copyright, Copyright),
 	current_prolog_flag(address_bits, Bits),
 	current_prolog_flag(compiled_at, Date),

@@ -2101,7 +2101,7 @@ the built-in predicate \IdxPB{flush\_output/1} \RefSP{flush-output/1}
 should be used. Finally, it is also possible to use non-buffered streams, in
 that case input/output are directly done on the connected source/sink. This
 can be useful for communication purposes (e.g. sockets) or when a precise
-control is needed, e.g. \IdxPB{select/5} \RefSP{wait/2}.
+control is needed, e.g. \IdxPB{select/5} \RefSP{select/5}.
 
 \SPart{Stream mirrors}: any stream may be associated with mirror streams
 specified at open time or using \IdxPB{add\_stream\_mirror/2}
@@ -7896,6 +7896,10 @@ Flag & Values & Description & ISO \\
 
 \hline
 
+\IdxPFD{version\_git} & an atom & the value of git describe (same as \texttt{prolog\_version} if git is unavailable) & N \\
+
+\hline
+
 \IdxPFD{bounded} & \texttt{\underline{true}} / \texttt{false} & are integers bounded ? & Y \\
 
 \hline
@@ -7919,6 +7923,10 @@ Flag & Values & Description & ISO \\
 \hline
 
 \IdxPFD{max\_arity} & an integer & maximum arity for compound terms (255) & Y \\
+
+\hline
+
+\IdxPFD{max\_procedure\_arity} & an integer & maximum arity for predicates (255) & Y \\
 
 \hline
 
@@ -9933,39 +9941,42 @@ exec(+atom, ?stream\_or\_alias, ?stream\_or\_alias, ?stream\_or\_aliasm)
 
 \Description
 
-\texttt{exec(Command, SorAIn, SorAOut, SorAErr)} invokes a new default
-shell passing \texttt{Command} for execution and associates streams to
-standard streams (input, output, error) of the created process.
+\texttt{exec(Command, SorAIn, SorAOut, SorAErr)} invokes a new default shell passing
+\texttt{Command} for execution and associates streams with the standard streams
+(input, output, error) of the created process.
 
-Each stream can be a variable or a stream term or alias. If a variable is
-given, a pipe is created: the variables is unified with the stream-term of
-the corresponding standard stream of \texttt{Command}. It is an output stream
-for \texttt{SorAIn}, an input stream for \texttt{SorAOut} and
-\texttt{SorAErr}).
+Each stream argument can be a variable, a stream term, or a stream alias. If a
+variable is given, a pipe is created and the variable is unified with the stream
+term corresponding to the standard stream of \texttt{Command}. It is an output
+stream for \texttt{SorAIn}, and an input stream for \texttt{SorAOut}
+and \texttt{SorAErr}.
 
-If a stream-term or alias is given, the corresponding file is passed to the
-\texttt{Command} (in this case \texttt{SorAIn} must be an input stream,
-\texttt{SorAOut} and \texttt{SorAErr} must be an output stream). In this
-case, the file should be a POSIX-like file (i.e. must have the
-\texttt{file\_no} property \RefSP{stream-property/2}).
+New in 1.6.0: if a stream term or alias is given, the corresponding file is
+passed to \texttt{Command}. In this case, \texttt{SorAIn} must be an input
+stream, while \texttt{SorAOut} and \texttt{SorAErr} must be output streams. The
+file must be a POSIX-like file (i.e. it must have the \texttt{file\_no}
+property \RefSP{stream-property/2}).
 
-For each stream it is also possible to pass \IdxK{null} to bind the
-\textit{null} stream : a stream which always returns EOF when read and has no
-effect when written (NB: \texttt{null} is considered as an alias in the error
-table below).
+New in 1.6.0: each stream argument can also be \IdxK{null}, which redirects the
+corresponding standard stream to the \textit{null} stream: a stream that always
+returns EOF when read and discards any data written to it (NB: \texttt{null} is
+considered an alias in the error table below).
 
-Note that \texttt{exec/4} detaches the process and waits for its
-termination ; the process is thus removed from system processes table
-(classical process spawning).
+Note that \texttt{exec/4} waits for the child process to terminate before
+returning. This can lead to a deadlock if pipes are used, since the child
+process may block when a pipe buffer becomes full. Therefore, \texttt{exec/5} is
+recommended whenever pipes are involved.
 
 On the other hand, \texttt{exec(Command, SorAIn, SorAOut, SorAErr, Pid)}
-unifies \texttt{Pid} with the process \textit{id} of the created
-process. This is useful either to obtain the exit status of the child process
-or when some pipes are used to communicate with the child process (see
-above). In both cases, \texttt{exec/5} must be followed by \texttt{wait/2}
-\RefSP{wait/2} to wait for the termination of the child process.  Until a
-call to \texttt{wait/2} is done the process remains in the system processes
-table (as a zombie process if terminated).
+unifies \texttt{Pid} with the process \textit{id} of the created process. This
+allows the caller to communicate with the child process through pipes while it
+is running, or to retrieve its exit status. In both cases, \texttt{exec/5} must
+be followed by \texttt{wait/2} \RefSP{wait/2} to wait for the termination of the
+child process. Until \texttt{wait/2} is called, the process remains in the
+system process table (as a zombie process if it has already terminated).
+
+Pipes created by either predicate remain open on the Prolog side after the child
+process terminates and must be explicitly closed using \texttt{close/1}.
 
 \begin{PlErrors}
 
@@ -10095,8 +10106,14 @@ wait(+integer, ?integer)
 
 \texttt{wait(Pid, Status)} waits for the child process whose identifier is
 \texttt{Pid} to terminate. \texttt{Status} is then unified with the exit
-status. This predicate is an interface to the C Unix function
-\texttt{waitpid(2)}.
+status.
+
+Under Unix, if the process is terminated by a signal numbered $N$, the returned
+status is $128+N$, following the usual Unix shell convention. This predicate
+relies on the C Unix function \texttt{waitpid(2)}.
+
+Under Windows, the exit status is returned as provided by the system, without
+any special encoding for abnormal termination.
 
 \begin{PlErrors}
 

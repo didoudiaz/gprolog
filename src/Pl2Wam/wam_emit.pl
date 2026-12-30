@@ -113,7 +113,7 @@ emit_code_init(WamFile, PlFile) :-
 	g_assign(streamwamfile, Stream),
 	g_assign(cur_pl_file, ''),
 	prolog_name(Name),
-	prolog_version(Version),
+	current_prolog_flag(prolog_version, Version),
 	format(Stream, '% compiler: ~a ~a~n', [Name, Version]),
 	format(Stream, '% file: ~a~n', [PlFile]),
 	g_read(wam_comment, CmtStack),

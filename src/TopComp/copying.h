@@ -53,9 +53,9 @@ Mk_Copying_Message(char *sub_part)
 {
   static char buff[256];
   if (sub_part)
-    sprintf(buff, "%s (%s) %s\n", sub_part, PROLOG_NAME, PROLOG_VERSION);
+    sprintf(buff, "%s (%s) %s\n", sub_part, PROLOG_NAME, VERSION_GIT);
   else
-    sprintf(buff, "%s %s\n", PROLOG_NAME, PROLOG_VERSION);
+    sprintf(buff, "%s %s\n", PROLOG_NAME, VERSION_GIT);
 
   strcat(buff, 
 #ifdef ADDITIONAL_INFORMATION

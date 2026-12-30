@@ -1,3 +1,16 @@
+2026-12-30  <daniel.diaz@univ-paris1.fr>
+
+	* fix the output of unary minus in write_term/2 to ensure ISO compliance TC2
+          (Ulrich Neumerkel's conformity tests I 260 and 327)
+	* fix issue #97: write_term([' '], [ignore_ops(true)]) no longer quotes the list dot.
+	  Improve version identification by displaying the git describe identifier, which is available through
+	  the new version_git Prolog flag and included in the value of the version_data flag.
+	* add the max_procedure_arity Prolog flag
+	* fix a bug in the unix Prolog flag
+
+2026-12-09  <daniel.diaz@univ-paris1.fr>
+
+	* partially fix issue #98: consume the trailing \ in a \<code>\ sequence, even when <code> is invalid
 2026-07-06  <daniel.diaz@univ-paris1.fr>
 
 	* fix issue #95: incorrect variable bindings after findall/3

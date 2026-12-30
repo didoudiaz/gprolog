@@ -139,15 +139,18 @@ a:- q, fail ; true.
 
 :- initialization(a).
 */
-/*
+:- endif.
+
+:- if(fail).
+
 condition_opaque_to_cut_3(1) :-
 	(   ! *-> 
 	    true
 	;   fail
 	).
 condition_opaque_to_cut_3(2).
-*/
-/*
+
+
 soft(1) :-
 	(   ! *-> 
 	    write(a)
@@ -168,8 +171,10 @@ q.
 
 :- initialization(q).
 
-*/
-/*
+:- endif.
+
+:- if(fail).
+
 setup_call_cleanup(Setup, Goal, Cleanup) :-
 	set_bip_name(setup_call_cleanup, 3),
 	call(Setup), !,
@@ -211,9 +216,10 @@ setup_call_cleanup(Setup, Goal, Cleanup) :-
 
 
 p(_,_):-call(_).
-*/
+:- endif.
 
 
+:- if(fail).
 /*
 
 :- multifile(p/0).
@@ -228,27 +234,60 @@ p:-write(toto),nl.
 */
 %foo:-write(a),write(b),nl. % %
 
-/*
+:-endif.
+
+:- if(true).
+
 test(Goal) :-
 	open('/tmp/foo.out', write, Stream),
 	set_output(Stream),
 	set_stream_alias(Stream, user_error),
 %	set_error(Stream),
 	% redirect any output from Goal using implicit streams to file "foo"
-	call(Goal),
-	close(Stream).
+	(call(Goal), fail ; true),
+	close(Stream),
+        cat('foo.out').
 
-tt :-	test((write(abc),nl,write(user_error,toto),nl)).
+r1 :-	test((write(abc),nl,write(user_error,toto),nl)).
+r2 :-   test((member(X,[a,b,c]), write(X), nl)).
+
+
+cat(F) :-
+        atom_concat('cat /tmp/', F, Cmd),
+        system(Cmd).
+    
+
+% process status
+
+p1 :- exec('sleep 100', null, null, null, Pid), send_signal(Pid, 9), wait(Pid, Status), write(Status), nl.
+
+p2 :- exec('kill -9 $$', null, null, null, Pid), wait(Pid, Status), write(Status), nl.
+
+p3 :- exec('exit 42', null, null, null, Pid), wait(Pid, Status), write(Status), nl.
+
+
+% exec with streams
+
+y1 :- exec('sh -c "echo OUT; echo ERR >&2"', _, S, S), r(S), closeall.
+ 
+
+	% Warning: if stdin is used, we need a detached process (with Pid)
+y2 :- exec('od -c', I, S, null, Pid), write(I, 'abc\ndef\n'), write(I, end_of_file), close(I), r(S), wait(Pid, _), closeall.
+
+	% Warning: if stdin is used, we need a detached process (with Pid)
+y3 :- exec('cat', I, S, null, Pid), write(I,'foo\nbar\nbaz\n'), close(I), r(S), wait(Pid, _), closeall.
 
 
 
-f :- open('/tmp/foo', read, X, [alias(foo), buffering(none)]), write(X-foo), nl.
+% exec with streams+files (create /tmp/foo with some lines)
+
+f :- system('printf ''pear\\nbanana\\nkiwi\\nabricot\\napple\\n'' > /tmp/foo'), open('/tmp/foo', read, X, [alias(foo), buffering(none)]), write(X-foo), nl.
 b :- open('/tmp/bar', write, X, [alias(bar), buffering(none)]), write(X-bar), nl.
 b1 :- open('/tmp/bar1', write, X, [alias(bar1), buffering(none)]), write(X-bar1), nl.
 
 
-z :-	f, b, b1, exec('sort', foo, bar, bar1), closeall.
 
+z1 :-	f, b, b1, exec('sort', foo, bar, bar1), closeall, cat(bar).
 
 z2 :-
 	exec('sort', X, Y, Z, PID), 
@@ -257,21 +296,25 @@ z2 :-
 	wait(PID, _), 
 	closeall.
 
-z3 :-
-	exec('du -s /var/log', _, Y, Z), r(Y), r(Z), closeall.
+z3 :- % out and err separated
+	exec('du -s /var/log ~/gprolog /etc', _, Y, Z), r(Y), r(Z), closeall.
 
-z4 :-
+z4 :- % out and err merged
+	exec('du -s /var/log ~/gprolog /etc', _, Y, Y), r(Y), closeall.
+
+z5 :-  % /tmp/bar contains Makefile sorted
 	b, 
 	Y=bar, 
 	Z=bar, 
 	exec('sort', X, Y, Z, PID), 
 	write(executing(PID)), nl, 
-	open('~/wordnet-prolog/wn_valid.pl', read, _, [alias(w)]), 
+	open('Makefile', read, _, [alias(w)]), 
 	repeat, 
 	get_char(w, C),
 	(   C == end_of_file ; write(X, C), fail ), !, 
 	closeall, 
-	wait(PID, _).
+	wait(PID, _),
+        cat(bar).
 
 
 r(S) :-
@@ -313,7 +356,10 @@ i(S) :-
 
 m :-
 	exec(ls, null, user_output, null).
-*/
+
+:- endif.
+
+:- if(fail).
 /*
 :- multifile(p/0).
 

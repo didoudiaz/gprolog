@@ -471,7 +471,7 @@ prolog_name(Name) :-
 	current_prolog_flag(prolog_name, Name).
 
 prolog_version(Version) :-
-	current_prolog_flag(prolog_version, Version).
+	current_prolog_flag(version_git, Version).
 
 prolog_date(Date) :-
 	current_prolog_flag(prolog_date, Date).

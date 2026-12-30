@@ -19,6 +19,7 @@ LIB_OBJS = machine@OBJ_SUFFIX@ stacks_sigsegv@OBJ_SUFFIX@ \
 .SUFFIXES:
 .SUFFIXES: @OBJ_SUFFIX@ .c $(SUFFIXES)
 
+.PHONY: FORCE
 
 
 .c@OBJ_SUFFIX@:
@@ -35,8 +36,12 @@ all: config top_comp $(LIB_NAME)
 
 config: pl_config@EXE_SUFFIX@ wam_regs.h
 
-pl_config@EXE_SUFFIX@: pl_config.c gp_config.h arch_dep.h machine_regs.h stacks_sigsegv.h wam_archi.def
+pl_config@EXE_SUFFIX@: pl_config.c gp_config.h version_git.h pl_params.h arch_dep.h machine_regs.h stacks_sigsegv.h wam_archi.def
 	$(CC) $(CFLAGS) $(LDFLAGS) @CC_EXE_NAME_OPT@pl_config@EXE_SUFFIX@ pl_config.c
+
+
+version_git.h: FORCE
+	./mk_version_git.sh
 
 
 wam_regs.h: pl_config@EXE_SUFFIX@ machine.h stacks_sigsegv.h wam_archi.def

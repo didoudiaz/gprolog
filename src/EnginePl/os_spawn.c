@@ -306,14 +306,39 @@ Print_Win_Error_Message(const char *argv0, LONG status)
 
 
 
+/*
+ * Process exit status conventions:
+ *
+ * On Unix, a child that fails to execute a command exits with:
+ *   127: command not found (ENOENT or ENOTDIR).
+ *   126: command found but execution failed (other exec errors).
+ * These are standard shell conventions.
+ *
+ * Pl_Get_Status() maps these codes to -1, setting errno to:
+ *   ENOENT for 127.
+ *   EACCES for 126 (generic execution error, not necessarily EACCES).
+ *
+ * A child terminated by signal N returns 128+N (usual Unix shell convention).
+ *
+ * Limitations:
+ *   - A program explicitly exiting with 126 or 127 is indistinguishable
+ *     from an exec failure.
+ *   - Exit codes above 128 may be confused with signal termination.
+ *   - The original errno from the child is lost.
+ *
+ * NB: value -2 is reserved for Windows errors (not reported through errno).
+ */
+
+
+
+
 /*-------------------------------------------------------------------------*
  * PL_SPAWN                                                                *
  *                                                                         *
  * Execute a command with arguments in arg[], (arg[0]=the name of the cmd) *
  * a NULL must follow the last argument.                                   *
  * if arg[1]==(char *) 1 then arg[0] is considered as a command-line.      *
- * Return the status or -1 if cannot execute (errno is set) or -2 else     *
- * (errno is not set).                                                     *
+ * See above comment for return value.
  *-------------------------------------------------------------------------*/
 int
 Pl_Spawn(char *arg[])
@@ -335,7 +360,7 @@ Pl_Spawn(char *arg[])
   if (pid == 0)			/* child process */
     {
       execvp(arg[0], arg);	/* only returns on error */
-      exit((errno == ENOENT || errno == ENOTDIR) ? 126 : 127);
+      _exit((errno == ENOENT || errno == ENOTDIR) ? 127 : 126);
     }
 
   return Pl_Get_Status(pid);
@@ -380,19 +405,15 @@ Pl_Spawn(char *arg[])
 static Bool
 Safe_Close(TypeFD fd)
 {
-  int ret = 0;
-  
-  if (fd != NOT_AN_FD)
-    {
-#if defined(__unix__) || defined(__CYGWIN__)
-      while((ret = close(fd)) && errno == EINTR)
-	;
-#else
-      ret = !CloseHandle(fd); /* windows: 0 on error, !=0 on success - negate */
-#endif
-    }
+  if (fd == NOT_AN_FD)
+    return TRUE;
 
-  return ret >= 0;	      /* unix convention: 0 on success, -1 on error */
+#if defined(__unix__) || defined(__CYGWIN__)
+  /* Do not retry close() on EINTR: the fd is normally closed even on EINTR */
+  return close(fd) == 0; /* unix: 0 on success, -1 on error */
+#else
+  return CloseHandle(fd) != 0; /* windows: 0 on error, !=0 on success */
+#endif
 }
 
 
@@ -439,7 +460,9 @@ Open_Null_Device(Bool for_output)
  * Execute a command with arguments in arg[], (arg[0]=the name of the cmd) *
  * a NULL must follow the last argument.                                   *
  * if arg[1]==(char *) 1 then arg[0] is considered as a command-line.      *
+ *                                                                         *
  * detach: 1 for a detached process (cannot obtain its status later).      *
+ *                                                                         *
  * f_in, f_out, f_err: ptrs to FILE * vars. if NULL not redirected,        *
  *  *f_xxx can be:                                                         *
  *    - a FILE * (existing file connected to child process)                *
@@ -449,7 +472,11 @@ Open_Null_Device(Bool for_output)
  *    streams are merged in f_out.                                         *
  * To merge out and err where both are M_SPAWN_REDIRECT_CREATE, pass same  *
  *    FILE * address (f_err == f_out).                                     *
- * In case of error return -1 if errno is set or else -2 (win32).          *
+ *                                                                         *
+ * Existing streams used for redirection must not rely on standard fd      *
+ * (0, 1, 2) being preserved during child setup.                           *
+ *                                                                         *
+ * In case of failure, Return: -1 (+errno) or -2 (win32). See above comment*
  * In case of success, return 0 if detached or the pid else (the function  *
  * Pl_Get_Status() should be called later to avoid zombie processes).      *
  *-------------------------------------------------------------------------*/
@@ -458,16 +485,19 @@ Pl_Spawn_Redirect(char *arg[], Bool detach, FILE **f_in, FILE **f_out,
 		  FILE **f_err)
 {
   FILE **file3[3] = { f_in, f_out, f_err };
-  Bool merge_out_err = (file3[2] && file3[1] &&
-			(file3[2] == file3[1] ||
-			 (*file3[2] != M_SPAWN_REDIRECT_CREATE &&
-			  *file3[2] == *file3[1])));
+  Bool merge_out_err = (f_err && f_out &&
+                        (f_err == f_out ||
+                         (*f_err != M_SPAWN_REDIRECT_CREATE &&
+                          *f_err == *f_out)));
 #if defined(__unix__) || defined(__CYGWIN__)
 
-  TypeFD pipe3[3][2];
+  TypeFD pipe3[3][2] = { {NOT_AN_FD, NOT_AN_FD},
+                         {NOT_AN_FD, NOT_AN_FD},
+                         {NOT_AN_FD, NOT_AN_FD} };
   TypeFD fd;
+  FILE *new_stream[3] = { NULL, NULL, NULL };
   int pid, status;
-  int i;
+  int i, save_errno;
 
   if (arg[1] == (char *) 1)
     arg = Pl_Cmd_Line_To_Argv(arg[0], NULL);
@@ -491,11 +521,11 @@ Pl_Spawn_Redirect(char *arg[], Bool detach, FILE **f_in, FILE **f_out,
 	      if (fd < 0)
 		goto err;
 	      
-	      /* below NOT_AN_FD can be replaced by fd
-	       * since will be close after dup2
+	      /* Store the fd of an existing stream or /dev/null.
+	       * In the child, it is closed after dup2() if different from the standard fd.
+	       * In the parent, it must remain open.
 	       */
-	      pipe3[i][0] = (i == 0) ? fd : NOT_AN_FD;
-	      pipe3[i][1] = (i == 0) ? NOT_AN_FD : fd;	
+	      pipe3[i][i != 0] = fd;
 	    }
 	}
     }
@@ -511,16 +541,16 @@ Pl_Spawn_Redirect(char *arg[], Bool detach, FILE **f_in, FILE **f_out,
 #if 0		 /* uncomment to ensure the child will not acquire a terminal */
       { int pid1;
 	if ((pid1 = fork()) < 0) /* create grandchild to ensure no terminal */
-	  goto err;
+	  goto child_err;
 	if (pid1 != 0)
-	  exit(0);    /* terminate child (only remains parent and grandchild) */
+	  _exit(0);   /* terminate child (only remains parent and grandchild) */
       }
 #endif
       for(i = 0; i < 3; i++)
 	{
 	  if (file3[i])
 	    {
-	      if (i != 2 || !merge_out_err)
+	      if (i != 2 || !merge_out_err) /* could be if (pipe3[i][i != 0] != NOT_AN_FD) */
 		{
 		  /* if i==0 use pipe[0] else pipe[1] (close the other) */
 		  TypeFD fd_for_me = pipe3[i][i != 0];
@@ -529,29 +559,34 @@ Pl_Spawn_Redirect(char *arg[], Bool detach, FILE **f_in, FILE **f_out,
 		  if ((fd_for_me != i &&
 		       (dup2(fd_for_me, i) == -1 || !Safe_Close(fd_for_me)))
 		      || !Safe_Close(fd_unused))
-		    goto err;
+		    goto child_err;
 		}
 	      else		/* here if redirect err on out */
 		{
 		  if (dup2(1, 2) == -1) 
-		    goto err;
+		    goto child_err;
 		}
 	    }
 	}
 
       execvp(arg[0], arg);	/* only returns on error */
 #ifdef DEBUG
+      save_errno = errno;
 #if 1 /* deactivate to see errors even if stdout is redirected */
       DBGPRINTF("ERROR EXEC, command (without args)=<%s>  errno=%d\n", arg[0],
-		errno);
+                save_errno);
 #else      /* do not USE DBGPRINTF since can be redirected */
       char buff[4096];
       sprintf(buff, "echo 'ERROR EXEC, command (without args)=<%s>  errno=%d'",
-	      arg[0], errno);
+              arg[0], save_errno);
       system(buff);
-#endif	
 #endif
-      exit((errno == ENOENT || errno == ENOTDIR) ? 126 : 127);
+      errno = save_errno;
+#endif
+      _exit((errno == ENOENT || errno == ENOTDIR) ? 127 : 126);
+
+    child_err:
+      _exit(126);
     }
 
   /* in the parent */
@@ -565,27 +600,53 @@ Pl_Spawn_Redirect(char *arg[], Bool detach, FILE **f_in, FILE **f_out,
   for(i = 0; i < 3; i++)
     {
       if (file3[i] && *file3[i] == M_SPAWN_REDIRECT_CREATE &&
-	  (i != 2 || !merge_out_err))
+	  (i != 2 || !merge_out_err)) /* could be if (pipe3[i][0] != NOT_AN_FD && pipe3[i][1] != NOT_AN_FD) */
 	{
 	  TypeFD fd_for_me = pipe3[i][i == 0];
 	  TypeFD fd_unused = pipe3[i][i != 0];
 	  char *mode = (i == 0) ? "wt" : "rt";
 
-	  if (!Safe_Close(fd_unused) ||
-	      (*file3[i] = fdopen(fd_for_me, mode)) == NULL)
+	  pipe3[i][i != 0] = NOT_AN_FD; /* do not close this fd twice on error */
+	  if (!Safe_Close(fd_unused))
 	    goto err;
+
+	  if ((new_stream[i] = fdopen(fd_for_me, mode)) == NULL)
+	    goto err;
+	  pipe3[i][i == 0] = NOT_AN_FD; /* fdopen now owns the fd - do not close it */
 	}
     }
+
+  for(i = 0; i < 3; i++)
+    if (new_stream[i])
+      *file3[i] = new_stream[i];
 
   return pid;			/* NB: if detach: pid = 0 */
 
  err:
+  save_errno = errno;
+
+  for(i = 0; i < 3; i++)
+    {
+      if (new_stream[i])
+	fclose(new_stream[i]);
+      if (file3[i] && *file3[i] == M_SPAWN_REDIRECT_CREATE &&
+	  (i != 2 || !merge_out_err))
+	{
+	  Safe_Close(pipe3[i][0]);
+	  Safe_Close(pipe3[i][1]);
+	}
+    }
+  errno = save_errno;
   return -1;
 
 #else  /* WINDOWS */
 
-  TypeFD pipe3[3][2] = { {NULL, NULL}, {NULL, NULL}, {NULL, NULL} };
+  TypeFD pipe3[3][2] = { {NOT_AN_FD, NOT_AN_FD},
+                         {NOT_AN_FD, NOT_AN_FD},
+                         {NOT_AN_FD, NOT_AN_FD} };
   TypeFD fd;
+  int fd_crt; /* a C runtime true fd */
+  FILE *new_stream[3] = { NULL, NULL, NULL };
   int pid, status;
   SECURITY_ATTRIBUTES sa = { 0 };
   STARTUPINFO si = { 0 };
@@ -593,7 +654,7 @@ Pl_Spawn_Redirect(char *arg[], Bool detach, FILE **f_in, FILE **f_out,
   static char buff[4096];
   char *cmd, *p;
   static char delim[2] = { '\0', '\0' };
-  int i, n;
+  int i, n, save_errno;
 
   if (arg[1] == NULL || arg[1] == (char *) 1)
     cmd = arg[0];
@@ -646,12 +707,12 @@ Pl_Spawn_Redirect(char *arg[], Bool detach, FILE **f_in, FILE **f_out,
 
 	      if (fd == NOT_AN_FD)
 		goto err;
-	      
-	      /* below NOT_AN_FD can be replaced by fd
-	       * since will be close after dup2
+
+	      /* Store the handle of an existing stream or NUL.
+	       * It is inherited (if inheritable) by the child process and 
+	       * must remain open in the parent.
 	       */
-	      pipe3[i][0] = (i == 0) ? fd : NOT_AN_FD;
-	      pipe3[i][1] = (i == 0) ? NOT_AN_FD : fd;	
+	      pipe3[i][i != 0] = fd;
 	    }
 	}
     }
@@ -695,18 +756,25 @@ Pl_Spawn_Redirect(char *arg[], Bool detach, FILE **f_in, FILE **f_out,
   for(i = 0; i < 3; i++)
     {
       if (file3[i] && *file3[i] == M_SPAWN_REDIRECT_CREATE &&
-	  (i != 2 || !merge_out_err))
+	  (i != 2 || !merge_out_err)) /* could be if (pipe3[i][0] != NOT_AN_FD && pipe3[i][1] != NOT_AN_FD) */
 	{
 	  TypeFD fd_for_me = pipe3[i][i == 0];
 	  TypeFD fd_unused = pipe3[i][i != 0];
 	  char *mode = (i == 0) ? "wt" : "rt";
 
+	  pipe3[i][i != 0] = NOT_AN_FD;
 	  if (!Safe_Close(fd_unused))
 	    goto windows_err;
 
-	  if ((*file3[i] = fdopen(_open_osfhandle((PlLong) fd_for_me, _O_TEXT),
-				  mode)) == NULL)
+	  fd_crt = _open_osfhandle((PlLong) fd_for_me, _O_TEXT);
+	  if (fd_crt == -1)
 	    goto err;
+	  pipe3[i][i == 0] = NOT_AN_FD; /* CRT now owns the handle */
+	  if ((new_stream[i] = fdopen(fd_crt, mode)) == NULL)
+	    {
+	      _close(fd_crt);
+	      goto err;
+	    }
 	}
     }
 
@@ -719,8 +787,12 @@ Pl_Spawn_Redirect(char *arg[], Bool detach, FILE **f_in, FILE **f_out,
   if (detach)
     {
       HANDLE h_job = CreateJobObject(NULL, NULL);
-      AssignProcessToJobObject(h_job, pi.hProcess);
-	/* wait for child termination */
+      if (h_job)
+	{
+	  AssignProcessToJobObject(h_job, pi.hProcess);
+	  CloseHandle(h_job);
+	}
+      /* wait for child termination */
 #if 0
       status = Pl_Get_Status(pid);
       if (status == OS_ERROR_WIN32)
@@ -730,18 +802,56 @@ Pl_Spawn_Redirect(char *arg[], Bool detach, FILE **f_in, FILE **f_out,
 	  !GetExitCodeProcess(pi.hProcess, (LPDWORD) &status))
 	goto windows_err;
 #endif
-      CloseHandle(pi.hThread);
       CloseHandle(pi.hProcess);
+      pi.hProcess = NULL;
       pid = 0;
     }
+
+  CloseHandle(pi.hThread);
+  pi.hThread = NULL;
+
+  /* TODO: if !detach we keep hProcess open so that OpenProcess(pid) can still
+   * access the child after termination (the process object may otherwise have
+   * been destroyed). This leaks one handle per spawned process.
+   * To avoid this leak, maintain a pid -> hProcess table (map) and close the
+   * handle in Pl_Get_Status().
+   */
+
+  for(i = 0; i < 3; i++)
+    if (new_stream[i])
+      *file3[i] = new_stream[i];
 
   return pid;			/* NB: if detach: pid = 0 */
   
  err:
-  return -1;
+  status = -1;
+  goto cleanup;
 
  windows_err:
-  return OS_ERROR_WIN32;
+  status = OS_ERROR_WIN32;
+
+ cleanup:
+  save_errno = errno;
+
+  if (pi.hThread)
+    CloseHandle(pi.hThread);
+  if (pi.hProcess)
+    CloseHandle(pi.hProcess);
+
+  for(i = 0; i < 3; i++)
+    {
+      if (new_stream[i])
+	fclose(new_stream[i]);
+      if (file3[i] && *file3[i] == M_SPAWN_REDIRECT_CREATE &&
+	  (i != 2 || !merge_out_err))
+	{
+	  Safe_Close(pipe3[i][0]);
+	  Safe_Close(pipe3[i][1]);
+	}
+    }
+  errno = save_errno;
+  return status;
+  
 #endif
 }
 
@@ -765,14 +875,14 @@ Pl_Get_Status(int pid)
   if (WIFEXITED(status))
     {
       status = WEXITSTATUS(status);
-      if (status == 127)
-	status = -2;
-      else if (status == 126)
+      if (status == 127 || status == 126)
 	{
-	  status = -1;
-	  errno = ENOENT;
+	  errno = (status == 127) ? ENOENT : EACCES;
+	  return -1;
 	}
     }
+  else if (WIFSIGNALED(status))
+    status = 128 + WTERMSIG(status);
 
 #elif defined(_WIN32)
 

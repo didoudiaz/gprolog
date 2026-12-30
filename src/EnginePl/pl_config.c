@@ -220,7 +220,7 @@ main(void)
   printf("\t-------------------------------\n");
   printf("\t--- GNU PROLOG INSTALLATION ---\n");
   printf("\t-------------------------------\n\n");
-  printf("GNU Prolog version: %s (%s)\n", PROLOG_VERSION, PROLOG_DATE);
+  printf("GNU Prolog version: %s (%s)\n", VERSION_GIT, PROLOG_DATE);
   printf("Operating system  : %s\n", M_OS);
   printf("Processor         : %s\n", M_CPU);
   printf("Size of a WAM word: %d bits\n", (int) WORD_SIZE);

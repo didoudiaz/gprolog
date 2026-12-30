@@ -70,6 +70,7 @@
   *
   * OP_MINUS_BRACKETS_SIMPLE: to homegenize the output and to simplify the implementation,
   * brackets are used around T if T is a positive number or an {infix,postifx} op term.
+  * It is now the choice of ISO TC2
   *
   *    writeq(- (1^2)) produces - (1^2)
   *    writeq(- (a^2)) produces - (a^2)
@@ -86,7 +87,7 @@
   *    writeq(- (a^2)) produces -a^2      as in OP_MINUS_BRACKETS_SHORTEST
   */
 
-#if 0
+#if 1 /* ISO TC2 */
 #define OP_MINUS_BRACKETS_SIMPLE
 #elif 0
 #define OP_MINUS_BRACKETS_SHORTEST
@@ -495,6 +496,9 @@ Pl_Float_To_String(double d)
   char *p, *q, *e;
   static char buff[32];
 
+  if (d == 0.0)			/* -0.0 should be displayer as 0.0 */
+    d = 0.0;
+
   sprintf(buff, "%#.17g", d);	/* a . with 16 significant digits */
 
   p = buff;			/* skip leading blanks */
@@ -595,7 +599,8 @@ Show_Term(int depth, int prec, int context, WamWord term_word)
       adr = UnTag_LST(word);
       if (ignore_op)
 	{
-	  Out_String("'.'(");
+	  Show_Atom(context, ATOM_CHAR('.'));
+	  Out_Char('(');
 	  Show_Term(depth - 1, MAX_ARG_OF_FUNCTOR_PREC, GENERAL_TERM, Car(adr));
 	  SHOW_COMMA;
 	  Show_Term(depth - 1, MAX_ARG_OF_FUNCTOR_PREC, GENERAL_TERM, Cdr(adr));

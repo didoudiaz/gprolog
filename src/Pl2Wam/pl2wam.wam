@@ -1,6 +1,6 @@
 % compiler: GNU Prolog 1.6.0
 % file: pl2wam.pl
-% hash: 677606cf220a3314e9b49ebab5a1aeeb76980105  pl2wam.pl
+% hash: 678d4cf541745c5bc7251ae9fa9152e3c2b10713  pl2wam.pl
 
 
 file_name('/home/diaz/GP/src/Pl2Wam/pl2wam.pl').
@@ -1427,7 +1427,7 @@ predicate(prolog_name/1,470,static,private,monofile,global,[
 
 predicate(prolog_version/1,473,static,private,monofile,global,[
     put_value(x(0),1),
-    put_atom(prolog_version,0),
+    put_atom(version_git,0),
     execute(current_prolog_flag/2)]).
 
 

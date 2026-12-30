@@ -387,6 +387,7 @@
 
 
 #ifndef GP_CONFIG_H_MINIMAL
+#include "version_git.h"
 #include "arch_dep.h"
 #endif
 

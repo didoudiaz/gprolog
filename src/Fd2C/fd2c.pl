@@ -177,7 +177,7 @@ cmd_line_arg1(FdFile, LArg, LArg) :-
 
 display_copying :-
 	current_prolog_flag(prolog_name, Name),
-	current_prolog_flag(prolog_version, Version),
+	current_prolog_flag(version_git, Version),
 	current_prolog_flag(prolog_copyright, Copyright),
 	format('FD Constraints to C Compiler (~a) ~a~n', [Name, Version]),
 	write(Copyright),

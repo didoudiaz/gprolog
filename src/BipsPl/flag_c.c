@@ -84,6 +84,8 @@ static int atom_on;
 static int atom_off;
 
 static int atom_the_dialect;
+static int atom_git;
+static int atom_the_version_git;
 static int atom_the_cc;
 
 static int atom_toward_zero;
@@ -145,6 +147,8 @@ PL_INITIALIZER(Flag_Initializer)
   atom_off = Pl_Create_Atom("off");
 
   atom_the_dialect = Pl_Create_Atom(PROLOG_DIALECT);
+  atom_git = Pl_Create_Atom("git");
+  atom_the_version_git = Pl_Create_Atom(VERSION_GIT);
   atom_the_cc = Pl_Create_Atom(CC);
 
   atom_toward_zero = Pl_Create_Atom("toward_zero");
@@ -176,6 +180,7 @@ PL_INITIALIZER(Flag_Initializer)
 
   NEW_FLAG_R_INTEGER (version,                   __GPROLOG_VERSION__);
   NEW_FLAG_R         (version_data,              PF_TYPE_ANY, 0, Fct_Get_Version_Data, Fct_Chk_Version_Data, NULL);
+  NEW_FLAG_R_ATOM    (version_git,               VERSION_GIT);
   NEW_FLAG_R_BOOL    (bounded,                   TRUE);
 
   NEW_FLAG_R_INTEGER (max_integer,               INT_GREATEST_VALUE);    
@@ -183,6 +188,7 @@ PL_INITIALIZER(Flag_Initializer)
   NEW_FLAG_R_ATOM_TBL(integer_rounding_function, ((-3 / 2) == -1) ? 0 : 1, atom_toward_zero, atom_down);
 
   NEW_FLAG_R_INTEGER (max_arity,                 MAX_ARITY);
+  NEW_FLAG_R_INTEGER (max_procedure_arity,       MAX_ARITY);
   NEW_FLAG_R_INTEGER (max_atom,                  pl_max_atom);
   NEW_FLAG_R_INTEGER (max_unget,                 STREAM_PB_SIZE);
 
@@ -193,7 +199,8 @@ PL_INITIALIZER(Flag_Initializer)
   NEW_FLAG_R_ATOM    (host,                      M_CPU "-" M_VENDOR "-" M_OS);
   NEW_FLAG_R_ATOM    (arch,                      M_CPU "-" M_OS);
   NEW_FLAG_R_INTEGER (address_bits,              WORD_SIZE);
-  NEW_FLAG_R_BOOL    (unix,                      is_unix);
+  /* for unix do not use NEW_FLAG_R_BOOL(unix, is_unix) since unix is a GCC macro and is expansed as 0 or 1 */
+  Pl_New_Prolog_Flag("unix", 0, PF_TYPE_ATOM_TBL, is_unix, NULL, NULL, NULL, pl_atom_false, pl_atom_true);
 
   NEW_FLAG_R_ATOM    (compiled_at,               COMPILED_AT); /* see arch_dep.h */
   NEW_FLAG_R_ATOM    (c_cc,                      CC);
@@ -279,6 +286,9 @@ Fct_Get_Version_Data(FlagInf *flag)
 {
   int atom;
   int major, minor, patchlevel;
+#ifdef HAS_VERSION_GIT
+  WamWord git_word;
+#endif
   WamWord value_word;
 
   if (flag->value == 0)		/* GNU Prolog version */
@@ -287,6 +297,10 @@ Fct_Get_Version_Data(FlagInf *flag)
       major = __GPROLOG__;
       minor = __GPROLOG_MINOR__;
       patchlevel = __GPROLOG_PATCHLEVEL__;
+#ifdef HAS_VERSION_GIT
+      git_word = Pl_Put_Structure(atom_git, 1);
+      Pl_Unify_Atom(atom_the_version_git);
+#endif
     }
   else				/* C compiler version */
     {
@@ -300,6 +314,13 @@ Fct_Get_Version_Data(FlagInf *flag)
   Pl_Unify_Integer(major);
   Pl_Unify_Integer(minor);
   Pl_Unify_Integer(patchlevel);
+#ifdef HAS_VERSION_GIT
+  if (flag->value == 0)         /* GNU Prolog version */
+    {
+      Pl_Unify_List();
+      Pl_Unify_Value(git_word);
+    }
+#endif
   Pl_Unify_Nil();   
 
   return value_word;

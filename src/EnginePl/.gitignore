@@ -1,4 +1,5 @@
 Makefile
+mk_version_git.sh
 gp_config.h
 gprolog_cst.h
 pl_config
