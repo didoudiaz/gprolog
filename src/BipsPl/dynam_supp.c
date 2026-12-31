@@ -46,6 +46,7 @@
 #include "bips_pl.h"
 
 
+/* 0, 1, 2, 3, 4, 5 */
 #define DEBUG_LEVEL 0
 
 
@@ -753,17 +754,20 @@ Pl_Delete_Dynamic_Clause(DynCInf *clause)
 static void
 Erase_All_Clauses_Of_File(DynPInf *dyn, int pl_file)
 {
-  DynCInf *clause;
+  DynCInf *clause, *clause1;
 
   if (dyn == NULL)
     return;
 
   MPROBE_PTR("dyn", dyn);
 
-  for (clause = dyn->seq_chain.first; clause; clause = clause->seq_chain.next)
+  for (clause = dyn->seq_chain.first; clause; clause = clause1)
     {
       MPROBE_PTR("clause", clause);
 
+      /* get it now since Pl_Delete_Dynamic_Clause can run GC_Clause */
+      clause1 = clause->seq_chain.next;
+      
       if (clause->pl_file == pl_file)
 	Pl_Delete_Dynamic_Clause(clause);
     }

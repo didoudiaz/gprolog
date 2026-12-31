@@ -234,7 +234,7 @@ p:-write(toto),nl.
 */
 %foo:-write(a),write(b),nl. % %
 
-:-endif.
+:- endif.
 
 :- if(true).
 
@@ -495,7 +495,7 @@ r:-
 
 
 
-:-if(false).
+:- if(false).
 %:- discontiguous(scattered/2).
 
 
@@ -534,7 +534,7 @@ s([Y|Ys],[Y|Zs],X):-
 :- endif.
 
 
-:-if(false).
+:- if(false).
 
 :- dynamic(p/1).
 %p:- write(ok),nl,  assertz(p(a)), assertz(p(b)), write(asserted),nl,fail.
@@ -547,7 +547,7 @@ p.
 :- endif.
 
 
-:-if(false).
+:- if(false).
 
 p:- write(ok),nl.
 
@@ -556,17 +556,17 @@ p:- write(ok),nl.
 :- endif.
 
 
-:-if(false).
+:- if(false).
 x(A):-write(A).
 bad :- x(0),((x(1);nl,!)-> x(2)).
 
 :- initialization(bad).
 
-:-endif.
+:- endif.
 
 
 
-:-if(false).
+:- if(false).
 %q :- findall(t, true, Us0, Us), Ts0-Ts = Us0-Us, maplist(portray_clause(user_error), [Ts0,Ts,Us0,Us]).
 %q :- findall(t, true, Us0, Us), maplist(write, [Us0,Us]).
 %q :- findall(t, true, Us0, Us), write(f(Us0,Us)),nl, call(write, Us0), call(write,Us).
@@ -586,4 +586,9 @@ q :- findall(t, true, Us0, Us), Ts0-Ts = Us0-Us, acyclic_term([Ts0,Ts,Us0,Us]), 
 
 :- initialization(q).
 
-:-endif.
+:- endif.
+
+
+:- if(true).
+c :- [facts].
+:- endif.

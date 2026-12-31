@@ -1,5 +1,7 @@
 Change in GNU Prolog version 1.6.0 (Dec 2026)
 
+* fix issue #103: add missing mk_version_git.sh to the git repository
+* fix issue #102: use-after-free bug resulting in an invalid pointer access in dynam_supp.c
 * fix the output of unary minus in write_term/2 to ensure ISO compliance TC2
   (Ulrich Neumerkel's conformity tests I 260 and 327)
 * fix issue #97: write_term([' '], [ignore_ops(true)]) no longer quotes the list dot.
